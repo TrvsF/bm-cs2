@@ -137,6 +137,10 @@ export function SpawnTemporaryTemplate(TemplateName: string, Position: FVector, 
 	{
 		return undefined;
 	}
+	if (!Rotation)
+	{
+		Rotation = {pitch: 0, yaw: 0, roll: 0};
+	}
 	const Spawned: Entity[] | undefined = Template.ForceSpawn(Position, Rotation);
 	if (Spawned && Spawned.length > 0)
 	{

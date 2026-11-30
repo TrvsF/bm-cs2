@@ -381,6 +381,9 @@ function SpawnTemporaryTemplate(TemplateName, Position, Lifetime, Rotation) {
   if (!Template) {
     return void 0;
   }
+  if (!Rotation) {
+    Rotation = { pitch: 0, yaw: 0, roll: 0 };
+  }
   const Spawned = Template.ForceSpawn(Position, Rotation);
   if (Spawned && Spawned.length > 0) {
     SetTimer(Lifetime, () => {
