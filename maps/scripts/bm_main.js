@@ -1,5 +1,5 @@
 // src/bm_main.ts
-import { Instance as Instance15, Console as Console17, GameRules as GameRules5, Entities as Entities7, CSDamageTypes as CSDamageTypes4, CSDamageFlags as CSDamageFlags4, CSGearSlot as CSGearSlot6, CSRoundEndReason as CSRoundEndReason3 } from "cs_script/point_script";
+import { Instance as Instance16, Console as Console18, GameRules as GameRules5, Entities as Entities8, CSDamageTypes as CSDamageTypes4, CSDamageFlags as CSDamageFlags4, CSGearSlot as CSGearSlot6, CSRoundEndReason as CSRoundEndReason3 } from "cs_script/point_script";
 
 // src/bm_core.ts
 import { Instance, Console, Entities, CSWeaponType } from "cs_script/point_script";
@@ -413,14 +413,14 @@ function RemoveSoundWhenFinished(Spawned) {
 function StartSoundOn(SoundEvent, Pawn) {
   return SpawnSoundOn(SoundEvent, Pawn);
 }
-function StopSound(Entities8) {
-  for (const Ent of Entities8) {
+function StopSound(Entities9) {
+  for (const Ent of Entities9) {
     if (Ent.IsValid()) {
       Ent.FireInput({ input: "StopSound" });
     }
   }
   SetTimer(StoppedSoundLifetime, () => {
-    RemoveEntities(Entities8);
+    RemoveEntities(Entities9);
   });
 }
 function PrecacheSounds() {
@@ -649,16 +649,16 @@ function FindNearbySurface(Position, MaxDistance) {
   }
   return Closest;
 }
-function RemoveBeamCopy(Entities8) {
-  RemoveEntities(Entities8.filter((Ent) => {
+function RemoveBeamCopy(Entities9) {
+  RemoveEntities(Entities9.filter((Ent) => {
     return Ent.IsValid() && Ent.GetEntityName().endsWith(BeamParticleSuffix);
   }));
   SetTimer(BeamFxLingerTime, () => {
-    RemoveEntities(Entities8);
+    RemoveEntities(Entities9);
   });
 }
-function RemoveEntities(Entities8) {
-  for (const Ent of Entities8) {
+function RemoveEntities(Entities9) {
+  for (const Ent of Entities9) {
     if (Ent.IsValid()) {
       Ent.Remove();
     }
@@ -849,13 +849,13 @@ function FindOwnedBuilding(Slot, Kind) {
   });
 }
 function GetOwnedBuildingEntities(Pawn) {
-  const Entities8 = [];
+  const Entities9 = [];
   for (const Building of GBuildings) {
     if (Building.Owner === Pawn) {
-      Entities8.push(...GetModelEntities(Building.Models));
+      Entities9.push(...GetModelEntities(Building.Models));
     }
   }
-  return Entities8;
+  return Entities9;
 }
 function GetBuildingEntities(Building) {
   return GetModelEntities(Building.Models);
@@ -5646,24 +5646,126 @@ function GetRandomError() {
   return (Math.random() * 2 - 1) * BotCombatSettings.AimError;
 }
 
+// src/bm_doors.ts
+import { Console as Console14, Entities as Entities5, Instance as Instance13 } from "cs_script/point_script";
+var DoorSettings = {
+  TerroristDoorName: "door_t",
+  CounterTerroristDoorName: "door_ct",
+  AnyTeamDoorName: "door_all",
+  OpenSpeed: 400,
+  OpenHeight: 128,
+  OpenRadius: 160
+};
+var RescanInterval2 = 1;
+var UnderDoorHalfWidth = 15;
+var UnderDoorStartHeight = 2;
+var PlayerHeight2 = 72;
+var GDoors = [];
+var GNextScanTime = 0;
+var GLastScanReport = "";
+function TickDoors(Now, DeltaTime) {
+  if (Now >= GNextScanTime) {
+    GNextScanTime = Now + RescanInterval2;
+    ScanDoors();
+  }
+  for (const Door of GDoors) {
+    if (!Door.Entity.IsValid()) {
+      continue;
+    }
+    const bOpening = IsWanted(Door) || Door.Height > 0 && IsBlocked(Door);
+    const Height = Math.min(DoorSettings.OpenHeight, Math.max(0, Door.Height + (bOpening ? 1 : -1) * DoorSettings.OpenSpeed * DeltaTime));
+    if (Height !== Door.Height) {
+      Door.Height = Height;
+      Door.Entity.Move({ position: VectorMath.Add(Door.Closed, { x: 0, y: 0, z: Height }) });
+    }
+  }
+}
+function ResetDoors() {
+  for (const Door of GDoors) {
+    if (Door.Entity.IsValid()) {
+      Door.Entity.Teleport({ position: Door.Closed });
+    }
+    Door.Height = 0;
+  }
+  GNextScanTime = 0;
+}
+function IsWanted(Door) {
+  let bWanted = false;
+  ForEachLivePawn((Pawn) => {
+    bWanted ||= (Door.Team === void 0 || Pawn.GetTeamNumber() === Door.Team) && IsNear(Door, Pawn);
+  });
+  return bWanted;
+}
+function IsBlocked(Door) {
+  let bBlocked = false;
+  ForEachLivePawn((Pawn) => {
+    if (bBlocked || !IsNear(Door, Pawn)) {
+      return;
+    }
+    const Start = VectorMath.Add(Pawn.GetAbsOrigin(), { x: 0, y: 0, z: UnderDoorStartHeight });
+    const Above = Instance13.TraceBox(
+      {
+        mins: { x: -UnderDoorHalfWidth, y: -UnderDoorHalfWidth, z: 0 },
+        maxs: { x: UnderDoorHalfWidth, y: UnderDoorHalfWidth, z: 1 },
+        start: Start,
+        end: VectorMath.Add(Start, { x: 0, y: 0, z: PlayerHeight2 + DoorSettings.OpenHeight }),
+        ignorePlayers: true
+      }
+    );
+    bBlocked = Above.hitEntity === Door.Entity;
+  });
+  return bBlocked;
+}
+function IsNear(Door, Pawn) {
+  return VectorMath.Size(VectorMath.Subtract(GetChestPosition(Pawn), Door.Closed)) <= DoorSettings.OpenRadius;
+}
+function ScanDoors() {
+  GDoors = GDoors.filter((Door) => {
+    return Door.Entity.IsValid();
+  });
+  AddDoors(DoorSettings.TerroristDoorName, 2 /* Terrorist */);
+  AddDoors(DoorSettings.CounterTerroristDoorName, 3 /* CounterTerrorist */);
+  AddDoors(DoorSettings.AnyTeamDoorName, void 0);
+  const Report = GDoors.length > 0 ? `doors: ${CountDoors(2 /* Terrorist */)} for Ts, ${CountDoors(3 /* CounterTerrorist */)} for CTs, ${CountDoors(void 0)} for anyone` : "";
+  if (Report !== "" && Report !== GLastScanReport) {
+    Console14.Log(`${LogPrefix} ${Report}`);
+  }
+  GLastScanReport = Report;
+}
+function AddDoors(Name, Team) {
+  for (const Ent of Entities5.FindByName(`${Name}*`)) {
+    const bKnown = GDoors.some((Door) => {
+      return Door.Entity === Ent;
+    });
+    if (!bKnown && Ent.IsValid()) {
+      GDoors.push({ Entity: Ent, Team, Closed: Ent.GetAbsOrigin(), Height: 0 });
+    }
+  }
+}
+function CountDoors(Team) {
+  return GDoors.filter((Door) => {
+    return Door.Team === Team;
+  }).length;
+}
+
 // src/bm_spawnzones.ts
-import { Console as Console14, Entities as Entities5 } from "cs_script/point_script";
+import { Console as Console15, Entities as Entities6 } from "cs_script/point_script";
 var SpawnZoneSettings = {
   TerroristZoneName: "spawnzone_t",
   CounterTerroristZoneName: "spawnzone_ct",
   PushOutSpeed: 250
 };
-var RescanInterval2 = 1;
+var RescanInterval3 = 1;
 var TouchRefreshDelay = 0.05;
 var SafeHistoryTicks = 16;
 var StuckResyncTicks = 32;
 var GZones = [];
 var GVisitors = /* @__PURE__ */ new Map();
-var GNextScanTime = 0;
-var GLastScanReport = "";
+var GNextScanTime2 = 0;
+var GLastScanReport2 = "";
 function TickSpawnZones(Now) {
-  if (Now >= GNextScanTime) {
-    GNextScanTime = Now + RescanInterval2;
+  if (Now >= GNextScanTime2) {
+    GNextScanTime2 = Now + RescanInterval3;
     ScanSpawnZones();
   }
   if (GZones.length === 0) {
@@ -5685,7 +5787,7 @@ function TickSpawnZones(Now) {
 }
 function ResetSpawnZones() {
   GVisitors.clear();
-  GNextScanTime = 0;
+  GNextScanTime2 = 0;
 }
 function ForgetSpawnZonePlayer(Slot) {
   for (const Zone of GZones) {
@@ -5716,13 +5818,13 @@ function ScanSpawnZones() {
   const TerroristZones = CountZones(2 /* Terrorist */);
   const CounterTerroristZones = CountZones(3 /* CounterTerrorist */);
   const Report = TerroristZones + CounterTerroristZones > 0 ? `spawn zones: ${TerroristZones} for Ts ("${SpawnZoneSettings.TerroristZoneName}"), ${CounterTerroristZones} for CTs ("${SpawnZoneSettings.CounterTerroristZoneName}")` : "";
-  if (Report !== "" && Report !== GLastScanReport) {
-    Console14.Log(`${LogPrefix} ${Report}`);
+  if (Report !== "" && Report !== GLastScanReport2) {
+    Console15.Log(`${LogPrefix} ${Report}`);
   }
-  GLastScanReport = Report;
+  GLastScanReport2 = Report;
 }
 function AddZones(Name, Team) {
-  for (const Ent of Entities5.FindByName(`${Name}*`)) {
+  for (const Ent of Entities6.FindByName(`${Name}*`)) {
     const bKnown = GZones.some((Zone2) => {
       return Zone2.Entity === Ent;
     });
@@ -5731,7 +5833,7 @@ function AddZones(Name, Team) {
     }
     const Zone = { Entity: Ent, Team, Touching: /* @__PURE__ */ new Set() };
     GZones.push(Zone);
-    Entities5.ConnectOutput(
+    Entities6.ConnectOutput(
       {
         target: Ent,
         output: "OnStartTouch",
@@ -5743,7 +5845,7 @@ function AddZones(Name, Team) {
         }
       }
     );
-    Entities5.ConnectOutput(
+    Entities6.ConnectOutput(
       {
         target: Ent,
         output: "OnEndTouch",
@@ -5976,7 +6078,7 @@ function BuildLeaderboard() {
 }
 
 // src/gamemodes/bm_payload.ts
-import { Instance as Instance13, Console as Console15, GameRules as GameRules3, Entities as Entities6, CSRoundEndReason, CSDamageFlags as CSDamageFlags3 } from "cs_script/point_script";
+import { Instance as Instance14, Console as Console16, GameRules as GameRules3, Entities as Entities7, CSRoundEndReason, CSDamageFlags as CSDamageFlags3 } from "cs_script/point_script";
 var PayloadSettings = {
   CartName: "payload_cart",
   PathPrefix: "payload_path_",
@@ -6000,7 +6102,7 @@ var AttackingTeam = 2 /* Terrorist */;
 var DefendingTeam = 3 /* CounterTerrorist */;
 var PathPointClasses = ["info_target", "path_track"];
 var CartClasses = ["prop_dynamic", "prop_dynamic_override"];
-var RescanInterval3 = 1;
+var RescanInterval4 = 1;
 var TrackDebugColor = { r: 240, g: 200, b: 60 };
 var CheckpointDebugColor = { r: 120, g: 230, b: 120 };
 var GTrack = void 0;
@@ -6015,9 +6117,9 @@ var GLeaderboard = new DamageLeaderboard(PayloadSettings.LeaderboardRows);
 var GbDelivered = false;
 var GWinner = void 0;
 var GRoundEndTime = 0;
-var GNextScanTime2 = 0;
+var GNextScanTime3 = 0;
 var GStatus = void 0;
-var GLastScanReport2 = "";
+var GLastScanReport3 = "";
 var GHealAccumulators = /* @__PURE__ */ new Map();
 var PayloadMode = class extends GameMode {
   DisplayName = "Payload";
@@ -6049,7 +6151,7 @@ var PayloadMode = class extends GameMode {
     PlaceCart(true);
   }
   OnDeactivated() {
-    for (const Controller of Instance13.GetAllPlayerControllers()) {
+    for (const Controller of Instance14.GetAllPlayerControllers()) {
       ShowPayload(Controller.GetPlayerSlot(), void 0);
     }
     GLeaderboard.Hide();
@@ -6103,8 +6205,8 @@ function IsPayloadReady() {
   return GTrack !== void 0 && GCart !== void 0 && GCart.Entity.IsValid();
 }
 function TickPayload(Now, DeltaTime) {
-  if (!IsPayloadReady() && Now >= GNextScanTime2) {
-    GNextScanTime2 = Now + RescanInterval3;
+  if (!IsPayloadReady() && Now >= GNextScanTime3) {
+    GNextScanTime3 = Now + RescanInterval4;
     ScanPayload();
     PlaceCart(true);
   }
@@ -6207,7 +6309,7 @@ function ReachCheckpoints(Track, Now) {
     GCheckpointsReached++;
     GSavedDistance = CheckpointDistance;
     GameRules3.SetRoundRemainingTime(Math.max(0, GameRules3.GetRoundRemainingTime()) + PayloadSettings.CheckpointBonusTime);
-    Console15.Log(`${LogPrefix} payload checkpoint ${GCheckpointsReached} / ${Track.Checkpoints.length} reached. adding ${PayloadSettings.CheckpointBonusTime} seconds to match timer`);
+    Console16.Log(`${LogPrefix} payload checkpoint ${GCheckpointsReached} / ${Track.Checkpoints.length} reached. adding ${PayloadSettings.CheckpointBonusTime} seconds to match timer`);
   }
 }
 function WinRound(Winner, Now) {
@@ -6218,9 +6320,9 @@ function WinRound(Winner, Now) {
   GWinner = Winner;
   GRoundEndTime = Now + PayloadSettings.HumiliationTime;
   const Loser = GetOtherTeam(Winner);
-  Console15.ServerCommand(`mp_respawn_on_death_${Loser === 2 /* Terrorist */ ? "t" : "ct"} 0`);
+  Console16.ServerCommand(`mp_respawn_on_death_${Loser === 2 /* Terrorist */ ? "t" : "ct"} 0`);
   KillTeam(Loser);
-  Console15.Log(`${LogPrefix} payload round won. ${Winner === AttackingTeam ? "Ts delivered the cart" : "CTs held"}, round ends in ${PayloadSettings.HumiliationTime}s`);
+  Console16.Log(`${LogPrefix} payload round won. ${Winner === AttackingTeam ? "Ts delivered the cart" : "CTs held"}, round ends in ${PayloadSettings.HumiliationTime}s`);
 }
 function TickHumiliation(Winner, Now) {
   KillTeam(GetOtherTeam(Winner));
@@ -6272,20 +6374,20 @@ function ScanPayload() {
     GCart = void 0;
   }
   const Report = IsPayloadReady() && GTrack ? `payload on: ${GTrack.Points.length} track points, ${Math.round(GTrack.Length)}u long, ${GTrack.Checkpoints.length} checkpoints` : CartEntity || Points.length > 0 ? `payload off: found ${CartEntity ? "a cart" : "no cart"} ("${PayloadSettings.CartName}") and ${Points.length} track points ("${PayloadSettings.PathPrefix}1" ...). It needs a cart and at least 2 points.` : "";
-  if (Report !== "" && Report !== GLastScanReport2) {
-    Console15.Log(`${LogPrefix} ${Report}`);
+  if (Report !== "" && Report !== GLastScanReport3) {
+    Console16.Log(`${LogPrefix} ${Report}`);
   }
-  GLastScanReport2 = Report;
+  GLastScanReport3 = Report;
 }
 function FindCartEntity() {
-  const Named = Entities6.FindByName(PayloadSettings.CartName).find((Ent) => {
+  const Named = Entities7.FindByName(PayloadSettings.CartName).find((Ent) => {
     return Ent.IsValid();
   });
   if (Named) {
     return Named;
   }
   for (const ClassName of CartClasses) {
-    for (const Ent of Entities6.FindByClass(ClassName)) {
+    for (const Ent of Entities7.FindByClass(ClassName)) {
       if (Ent.IsValid() && Ent.GetEntityName().includes(PayloadSettings.CartName)) {
         return Ent;
       }
@@ -6294,9 +6396,9 @@ function FindCartEntity() {
   return void 0;
 }
 function FindPathPoints() {
-  const Candidates = new Set(Entities6.FindByName(`${PayloadSettings.PathPrefix}*`));
+  const Candidates = new Set(Entities7.FindByName(`${PayloadSettings.PathPrefix}*`));
   for (const ClassName of PathPointClasses) {
-    for (const Ent of Entities6.FindByClass(ClassName)) {
+    for (const Ent of Entities7.FindByClass(ClassName)) {
       Candidates.add(Ent);
     }
   }
@@ -6433,11 +6535,11 @@ function DrawTrack(Track) {
     const From = Track.Points[Index - 1];
     const To = Track.Points[Index];
     if (From && To) {
-      Instance13.DebugLine({ start: From, end: To, duration: TickInterval * 2, color: TrackDebugColor });
+      Instance14.DebugLine({ start: From, end: To, duration: TickInterval * 2, color: TrackDebugColor });
     }
   }
   for (const CheckpointDistance of Track.Checkpoints) {
-    Instance13.DebugSphere({ center: GetTrackPosition(Track, CheckpointDistance), radius: 16, duration: TickInterval * 2, color: CheckpointDebugColor });
+    Instance14.DebugSphere({ center: GetTrackPosition(Track, CheckpointDistance), radius: 16, duration: TickInterval * 2, color: CheckpointDebugColor });
   }
 }
 
@@ -6490,7 +6592,7 @@ var TrainingMode = class extends GameMode {
 };
 
 // src/gamemodes/bm_teamdeathmatch.ts
-import { Instance as Instance14, Console as Console16, GameRules as GameRules4, CSRoundEndReason as CSRoundEndReason2 } from "cs_script/point_script";
+import { Instance as Instance15, Console as Console17, GameRules as GameRules4, CSRoundEndReason as CSRoundEndReason2 } from "cs_script/point_script";
 var TeamDeathmatchSettings = {
   KillsToWin: 100,
   LeaderboardRows: 3,
@@ -6550,7 +6652,7 @@ var TeamDeathmatchMode = class extends GameMode {
     if (AttackerSlot === INDEX_NONE || !IsCounting2()) {
       return;
     }
-    const Team = Instance14.GetPlayerController(AttackerSlot)?.GetTeamNumber();
+    const Team = Instance15.GetPlayerController(AttackerSlot)?.GetTeamNumber();
     if (Team !== 2 /* Terrorist */ && Team !== 3 /* CounterTerrorist */) {
       return;
     }
@@ -6578,7 +6680,7 @@ function IsCounting2() {
 function EndRound(Winner) {
   GbRoundEnded = true;
   const bTerrorists = Winner === 2 /* Terrorist */;
-  Console16.Log(`${LogPrefix} ${bTerrorists ? "terrorists" : "counter-terrorists"} reached ${TeamDeathmatchSettings.KillsToWin} kills and win`);
+  Console17.Log(`${LogPrefix} ${bTerrorists ? "terrorists" : "counter-terrorists"} reached ${TeamDeathmatchSettings.KillsToWin} kills and win`);
   GameRules4.TerminateRound(bTerrorists ? CSRoundEndReason2.TERRORISTS_WIN : CSRoundEndReason2.CTS_WIN);
 }
 
@@ -6603,8 +6705,8 @@ var SwapTeamsDeathWindow = 0.5;
 var GbSwapTeamsPending = false;
 var GSwappedTeamsAt = -Infinity;
 function Tick() {
-  const Now = Instance15.GetGameTime();
-  Instance15.SetNextThink(Now + TickInterval);
+  const Now = Instance16.GetGameTime();
+  Instance16.SetNextThink(Now + TickInterval);
   const DeltaTime = Math.min(MainSettings.MaxDeltaTime, Math.max(0, Now - GLastThinkTime)) || TickInterval;
   GLastThinkTime = Now;
   try {
@@ -6628,7 +6730,7 @@ function Tick() {
         }
         Definition.TickPlayer(Pawn, Slot, Now, DeltaTime);
       } catch (Exception) {
-        Console17.Log(`${LogPrefix} error ticking ${GetPawnName(Pawn)}: ${String(Exception)}`);
+        Console18.Log(`${LogPrefix} error ticking ${GetPawnName(Pawn)}: ${String(Exception)}`);
       }
     });
     for (const Definition of Object.values(ClassDefinitions)) {
@@ -6637,6 +6739,7 @@ function Tick() {
     TickBuildings(Now, DeltaTime);
     GActiveMode.Tick(Now, DeltaTime);
     TickHealthKits(Now);
+    TickDoors(Now, DeltaTime);
     TickSpawnZones(Now);
     TickSpawnClassSwaps();
     TickClassMenuKey();
@@ -6644,29 +6747,29 @@ function Tick() {
     TickNoBuying();
     TickBotClasses();
   } catch (Exception) {
-    Console17.Log(`${LogPrefix} error: ${String(Exception)}`);
+    Console18.Log(`${LogPrefix} error: ${String(Exception)}`);
   }
 }
 function BeginPlay() {
   PrecacheSounds();
   SelectGameMode();
   ApplyMatchSettings();
-  Instance15.OnPlayerChat(HandlePlayerChat);
-  Instance15.OnPlayerReset(HandlePlayerReset);
-  Instance15.OnPlayerKill(HandlePlayerKill);
-  Instance15.OnPlayerDisconnect(HandlePlayerDisconnect);
-  Instance15.OnRoundStart(HandleRoundStart);
-  Instance15.OnRoundEnd(HandleRoundEnd);
-  Instance15.OnGunFire(HandleGunFire);
-  Instance15.OnKnifeAttack(HandleKnifeAttack);
-  Instance15.OnWeaponPickup(HandleWeaponPickup);
-  Instance15.OnWeaponDrop(HandleWeaponDrop);
-  Instance15.OnPlayerDamage(HandlePlayerDamage);
-  Instance15.OnModifyPlayerDamage(HandleModifyPlayerDamage);
-  Instance15.OnCustomHudClicked(HandleCustomHudClicked);
-  Instance15.SetThink(Tick);
-  Instance15.SetNextThink(Instance15.GetGameTime());
-  Console17.Log(`${LogPrefix} loaded${bDebug ? " DEBUG mode!" : ""}`);
+  Instance16.OnPlayerChat(HandlePlayerChat);
+  Instance16.OnPlayerReset(HandlePlayerReset);
+  Instance16.OnPlayerKill(HandlePlayerKill);
+  Instance16.OnPlayerDisconnect(HandlePlayerDisconnect);
+  Instance16.OnRoundStart(HandleRoundStart);
+  Instance16.OnRoundEnd(HandleRoundEnd);
+  Instance16.OnGunFire(HandleGunFire);
+  Instance16.OnKnifeAttack(HandleKnifeAttack);
+  Instance16.OnWeaponPickup(HandleWeaponPickup);
+  Instance16.OnWeaponDrop(HandleWeaponDrop);
+  Instance16.OnPlayerDamage(HandlePlayerDamage);
+  Instance16.OnModifyPlayerDamage(HandleModifyPlayerDamage);
+  Instance16.OnCustomHudClicked(HandleCustomHudClicked);
+  Instance16.SetThink(Tick);
+  Instance16.SetNextThink(Instance16.GetGameTime());
+  Console18.Log(`${LogPrefix} loaded${bDebug ? " DEBUG mode!" : ""}`);
 }
 BeginPlay();
 function HandlePlayerChat(Event) {
@@ -6687,7 +6790,7 @@ function HandlePlayerChat(Event) {
   } else if (Command === "start") {
     EndWarmupNow(Player);
   } else if (Command === "debugdraw") {
-    Console17.Log(`${LogPrefix} debug drawing ${ToggleDebugDraw() ? "on" : "off"}`);
+    Console18.Log(`${LogPrefix} debug drawing ${ToggleDebugDraw() ? "on" : "off"}`);
   } else if (Command === "spawntest" && bDebug) {
     const Pawn = Player.GetPlayerPawn();
     if (Pawn) {
@@ -6698,7 +6801,7 @@ function HandlePlayerChat(Event) {
   } else if (Mode !== void 0) {
     ChooseGameMode(Player, Mode);
   } else {
-    Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} typed unknown command "${ChatCommandPrefix}${Command}"`);
+    Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} typed unknown command "${ChatCommandPrefix}${Command}"`);
   }
 }
 function HandlePlayerReset(Event) {
@@ -6735,7 +6838,7 @@ function HandlePlayerKill(Event) {
   const Slot = GetPlayerSlot(Event.player);
   if (Slot !== INDEX_NONE) {
     const KillerSlot = GetPlayerSlot(Event.attacker);
-    const bChangedSides = Instance15.GetGameTime() - GSwappedTeamsAt < SwapTeamsDeathWindow && (KillerSlot === INDEX_NONE || KillerSlot === Slot);
+    const bChangedSides = Instance16.GetGameTime() - GSwappedTeamsAt < SwapTeamsDeathWindow && (KillerSlot === INDEX_NONE || KillerSlot === Slot);
     const PlayerClass3 = GClassBySlot.get(Slot);
     if (!bChangedSides && PlayerClass3 !== void 0 && ClassDefinitions[PlayerClass3].Settings.Model !== "") {
       SpawnGibs(Event.player);
@@ -6771,18 +6874,19 @@ function HandleRoundStart() {
   ClearDecals();
   ClearBuildings();
   ResetHealthKits();
+  ResetDoors();
   ResetSpawnZones();
   SelectGameMode();
   GActiveMode.OnRoundStart();
   ApplyMatchSettings();
-  Console17.Log(`${LogPrefix} round has started [${GActiveMode.DisplayName}]`);
+  Console18.Log(`${LogPrefix} round has started [${GActiveMode.DisplayName}]`);
 }
 function HandleRoundEnd(Event) {
   GActiveMode.OnRoundEnd();
   const bWon = Event.reason === CSRoundEndReason3.TERRORISTS_WIN || Event.reason === CSRoundEndReason3.CTS_WIN;
   if (GActiveMode.bSwapTeamsEachRound && bWon) {
-    Console17.ServerCommand("mp_autoteambalance 0");
-    Console17.ServerCommand("mp_limitteams 0");
+    Console18.ServerCommand("mp_autoteambalance 0");
+    Console18.ServerCommand("mp_limitteams 0");
     GbSwapTeamsPending = true;
     SetTimer(SwapTeamsDelay, SwapTeams);
   }
@@ -6792,7 +6896,7 @@ function SwapTeams() {
     return;
   }
   GbSwapTeamsPending = false;
-  GSwappedTeamsAt = Instance15.GetGameTime();
+  GSwappedTeamsAt = Instance16.GetGameTime();
   ForEachPlayer((Controller) => {
     const Team = Controller.GetTeamNumber();
     if (Team === 2 /* Terrorist */ || Team === 3 /* CounterTerrorist */) {
@@ -6803,7 +6907,7 @@ function SwapTeams() {
   const CounterTerroristScore = GameRules5.GetTeamScore(3 /* CounterTerrorist */);
   GameRules5.AddTeamScore(2 /* Terrorist */, CounterTerroristScore - TerroristScore);
   GameRules5.AddTeamScore(3 /* CounterTerrorist */, TerroristScore - CounterTerroristScore);
-  Console17.Log(`${LogPrefix} teams swapped`);
+  Console18.Log(`${LogPrefix} teams swapped`);
 }
 function HandleGunFire(Event) {
   const Weapon = Event.weapon;
@@ -6815,9 +6919,9 @@ function HandleGunFire(Event) {
   }
   const Definition = ClassDefinitions[PlayerClass3];
   if (IsWeapon(Weapon, Definition.Settings.Primary) && !Definition.Settings.PrimaryLauncher) {
-    Definition.OnPrimaryFire(Pawn, Slot, Instance15.GetGameTime(), 0);
+    Definition.OnPrimaryFire(Pawn, Slot, Instance16.GetGameTime(), 0);
   } else if (IsWeapon(Weapon, Definition.Settings.Secondary) && !Definition.Settings.SecondaryLauncher) {
-    Definition.OnSecondaryFire(Pawn, Slot, Instance15.GetGameTime(), 0);
+    Definition.OnSecondaryFire(Pawn, Slot, Instance16.GetGameTime(), 0);
   }
 }
 function HandleKnifeAttack(Event) {
@@ -6829,7 +6933,7 @@ function HandleKnifeAttack(Event) {
   }
   const RepairPerHit = ClassDefinitions[PlayerClass3].Settings.RepairPerHit;
   if (RepairPerHit !== void 0) {
-    RepairBuildingInReach(Pawn, Slot, RepairPerHit, Instance15.GetGameTime());
+    RepairBuildingInReach(Pawn, Slot, RepairPerHit, Instance16.GetGameTime());
   }
 }
 function HandleWeaponPickup(Event) {
@@ -6888,7 +6992,7 @@ function HandleModifyPlayerDamage(Event) {
 }
 function SelectGameMode() {
   const MapMode = GameModes.find((Candidate) => {
-    return Entities7.FindByName(`${MainSettings.MapModePrefix}${Candidate.CommandName}`).length > 0;
+    return Entities8.FindByName(`${MainSettings.MapModePrefix}${Candidate.CommandName}`).length > 0;
   });
   const Mode = [GChosenMode, MapMode].find((Candidate) => {
     return Candidate !== void 0 && Candidate.IsMapSetUp();
@@ -6899,17 +7003,17 @@ function SelectGameMode() {
     GActiveMode.OnDeactivated();
     GActiveMode = Mode;
     Mode.OnActivated();
-    Console17.Log(`${LogPrefix} activated ${Mode.DisplayName}`);
+    Console18.Log(`${LogPrefix} activated ${Mode.DisplayName}`);
   }
 }
 function ChooseGameMode(Player, Mode) {
   if (!Mode.IsMapSetUp()) {
-    Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} picked ${Mode.DisplayName}, but this map isn't set up for it`);
+    Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} picked ${Mode.DisplayName}, but this map isn't set up for it`);
     return;
   }
   GChosenMode = Mode;
-  Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} picked ${Mode.DisplayName}, restarting`);
-  Console17.ServerCommand("mp_restartgame 1");
+  Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} picked ${Mode.DisplayName}, restarting`);
+  Console18.ServerCommand("mp_restartgame 1");
 }
 function ApplyMatchSettings() {
   const Commands = [];
@@ -6921,20 +7025,20 @@ function ApplyMatchSettings() {
   }
   Commands.push(...GActiveMode.GetMatchCommands());
   for (const Command of Commands) {
-    Console17.ServerCommand(Command);
+    Console18.ServerCommand(Command);
   }
 }
 function EndWarmupNow(Player) {
   if (!GameRules5.IsWarmupPeriod()) {
-    Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} typed ${ChatCommandPrefix}start, but warmup is already over`);
+    Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} typed ${ChatCommandPrefix}start, but warmup is already over`);
     return;
   }
-  Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} ended warmup`);
+  Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} ended warmup`);
   GameRules5.EndWarmup();
 }
 function TickMatch(Now) {
   if (bDebug && GameRules5.IsWarmupPeriod()) {
-    Console17.ServerCommand("mp_warmup_end");
+    Console18.ServerCommand("mp_warmup_end");
   }
 }
 function RequestPlayerClass(Player, PlayerClass3) {
@@ -6957,7 +7061,7 @@ function RequestPlayerClass(Player, PlayerClass3) {
     GPendingClassBySlot.set(Slot, PlayerClass3);
   }
   ShowClassIndicator(Slot, CurrentClass, Pawn?.GetTeamNumber() === 2 /* Terrorist */);
-  Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} requested class ${PlayerClass3}`);
+  Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} requested class ${PlayerClass3}`);
 }
 function TickSpawnClassSwaps() {
   ForEachLivePawn((Pawn, Slot) => {
@@ -7006,7 +7110,7 @@ function SetPlayerClass(Player, PlayerClass3) {
   }
   ShowClassIndicator(Slot, PlayerClass3, Pawn?.GetTeamNumber() === 2 /* Terrorist */);
   const ClassLabel = PlayerClass3 === "none" /* None */ ? "normal" : PlayerClass3;
-  Console17.Log(`${LogPrefix} ${Player.GetPlayerName()} set class to ${ClassLabel}`);
+  Console18.Log(`${LogPrefix} ${Player.GetPlayerName()} set class to ${ClassLabel}`);
 }
 function AssignRandomBotClass(Pawn, Slot) {
   const Controller = Pawn.GetPlayerController();
@@ -7064,9 +7168,9 @@ function TickPlayerHud() {
       ShowHealth(Slot, Pawn);
       ShowAmmo(Slot, GetLauncherAmmo(Pawn, Slot));
       ShowCounter(Slot, PlayerClass3 !== void 0 ? ClassDefinitions[PlayerClass3].GetHudCounter(Slot) : void 0);
-      ShowBuildings(Slot, GetBuildingHudRows(Slot, Instance15.GetGameTime()));
+      ShowBuildings(Slot, GetBuildingHudRows(Slot, Instance16.GetGameTime()));
       const BuildKeys = PlayerClass3 !== void 0 ? ClassDefinitions[PlayerClass3].GetBuildKeys(Pawn) : void 0;
-      ShowBuildHints(Slot, BuildKeys ? GetBuildHints(Slot, BuildKeys, Instance15.GetGameTime()) : void 0);
+      ShowBuildHints(Slot, BuildKeys ? GetBuildHints(Slot, BuildKeys, Instance16.GetGameTime()) : void 0);
       ShowTargetId(Slot, FindTargetId(Pawn, Slot));
       GActiveMode.TickPlayerHud(Pawn, Slot);
     }
@@ -7080,7 +7184,7 @@ function FindTargetId(Pawn, Slot) {
   }
   const Eye = Pawn.GetEyePosition();
   const End = VectorMath.Add(Eye, VectorMath.Scale(VectorMath.GetForwardVector(Pawn.GetEyeAngles()), MainSettings.TargetIdRange));
-  const Trace = Instance15.TraceLine({ start: Eye, end: End, ignoreEntity: Pawn });
+  const Trace = Instance16.TraceLine({ start: Eye, end: End, ignoreEntity: Pawn });
   const Turret = FindFriendlyTurret(Pawn, Eye, End, Trace);
   return Turret ? GetTurretTargetId(Turret) : GetPawnTargetId(Trace.hitEntity, Pawn);
 }

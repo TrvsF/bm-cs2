@@ -30,6 +30,7 @@ import { TickLauncher, ClearLauncher, GetLauncherAmmo, EmptyRealGuns } from "./b
 import { TickBotCombat, ForgetBotCombat } from "./bm_botcombat";
 import type { FLauncherShot } from "./bm_launcher";
 import { TickHealthKits, ResetHealthKits } from "./bm_pickups";
+import { TickDoors, ResetDoors } from "./bm_doors";
 import { TickSpawnZones, ResetSpawnZones, ForgetSpawnZonePlayer, ForgetSpawnZoneHistory, IsInFriendlySpawnZone, RefreshSpawnZoneTouches } from "./bm_spawnzones";
 import { TickBuildings, ClearBuildings, RemoveBuildings, GetBuildingHudRows, GetBuildHints, RepairBuildingInReach, TraceBuildings, GetTraceBuilding, IsBuildingEnemy } from "./bm_buildings";
 import type { FBuilding, FBuildingHit, FBuildKeys } from "./bm_buildings";
@@ -132,6 +133,7 @@ function Tick(): void
 		TickBuildings(Now, DeltaTime);
 		GActiveMode.Tick(Now, DeltaTime);
 		TickHealthKits(Now);
+		TickDoors(Now, DeltaTime);
 		TickSpawnZones(Now);
 		TickSpawnClassSwaps();
 
@@ -318,6 +320,7 @@ function HandleRoundStart(): void
 	ClearDecals();
 	ClearBuildings();
 	ResetHealthKits();
+	ResetDoors();
 	ResetSpawnZones();
 	SelectGameMode();
 	GActiveMode.OnRoundStart();
