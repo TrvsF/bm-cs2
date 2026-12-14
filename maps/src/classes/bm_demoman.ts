@@ -70,7 +70,7 @@ export const DemoSettings: FDemoSettings =
 	Model: "agents/models/otakku/homer_simpson/homer_simpson.vmdl",
 	PrimaryLauncher:
 	{
-		FireInterval: 0.6,
+		FireInterval: 0.66,
 		ClipSize: 6,
 		ReloadFirstTime: 1.09,
 		ReloadEachTime: 0.67,
@@ -82,10 +82,10 @@ export const DemoSettings: FDemoSettings =
 	},
 	SecondaryLauncher:
 	{
-		FireInterval: 0.6,
+		FireInterval: 0.66,
 		ClipSize: 4,
 		ReloadFirstTime: 1.24,
-		ReloadEachTime: 0.6,
+		ReloadEachTime: 0.8,
 		ChargeTime: 0,
 		DeployTime: 0.1,
 		FireFxTemplate: "pipe_fire_template",

@@ -2,7 +2,7 @@ import type { CSPlayerPawn } from "cs_script/point_script";
 import { VectorMath, GetTeamColor, GetHeldWeapon, GetAimAngles, IsWeapon } from "../bm_core";
 import type { FVector } from "../bm_core";
 import type { FDamageCurve } from "../bm_combat";
-import { SpawnHeldBeam, MoveHeldBeam, RemoveHeldBeam } from "../bm_effects";
+import { SpawnHeldBeam, MoveHeldBeam, SetHeldBeamData, RemoveHeldBeam } from "../bm_effects";
 import type { FHeldBeam } from "../bm_effects";
 import { GetLauncherAmmo } from "../bm_launcher";
 import type { FLauncherAmmo } from "../bm_launcher";
@@ -17,9 +17,8 @@ export interface FRailerSettings extends FClassSettings
 	readonly Railgun: FHitscanWeaponSettings;
 	readonly ChargeBeamTemplate: string;
 	readonly ChargeBeamEndName: string;
-	// How often the charge beam is redrawn, from just starting to fully charged, so it gets denser as it fills
-	readonly ChargeBeamRefireStart: number;
-	readonly ChargeBeamRefireFull: number;
+	readonly ChargeBeamRadiusStart: number;
+	readonly ChargeBeamRadiusFull: number;
 }
 
 // Data ////////////////////////////////////////////////////////////////////////////////////////////
@@ -116,8 +115,8 @@ export const RailerSettings: FRailerSettings =
 
 	ChargeBeamTemplate: "rail_charge_beam_template",
 	ChargeBeamEndName: "rail_charge_beam_end",
-	ChargeBeamRefireStart: 0.25,
-	ChargeBeamRefireFull: 0.04,
+	ChargeBeamRadiusStart: 1,
+	ChargeBeamRadiusFull: 8,
 };
 
 // Railer //////////////////////////////////////////////////////////////////////////////////////////
@@ -159,17 +158,17 @@ export class RailerClass extends PlayerClass<FRailerSettings>
 		const Start: FVector = Pawn.GetEyePosition();
 		const End: FVector = TraceHitscanWeapon(Pawn, this.Settings.Railgun, Start, VectorMath.GetForwardVector(GetAimAngles(Pawn))).End;
 		const BeamStart: FVector = VectorMath.Subtract(Start, BeamStartDrop);
-		const RefireInterval: number = this.Settings.ChargeBeamRefireStart + (this.Settings.ChargeBeamRefireFull - this.Settings.ChargeBeamRefireStart) * Ammo.ChargeFraction;
-		const Beam: FHeldBeam | undefined = this.ChargeBeams.get(Slot);
+		let Beam: FHeldBeam | undefined = this.ChargeBeams.get(Slot);
 		if (Beam)
 		{
-			Beam.RefireInterval = RefireInterval;
 			MoveHeldBeam(Beam, BeamStart, End);
 		}
 		else
 		{
-			this.ChargeBeams.set(Slot, SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn), RefireInterval));
+			Beam = SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn));
+			this.ChargeBeams.set(Slot, Beam);
 		}
+		SetHeldBeamData(Beam, this.Settings.ChargeBeamRadiusStart + (this.Settings.ChargeBeamRadiusFull - this.Settings.ChargeBeamRadiusStart) * Ammo.ChargeFraction);
 	}
 
 	public override OnRoundStart(): void

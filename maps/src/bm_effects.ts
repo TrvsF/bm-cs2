@@ -410,6 +410,17 @@ export function MoveHeldBeam(Beam: FHeldBeam, Start: FVector, End: FVector): voi
 	}
 }
 
+export function SetHeldBeamData(Beam: FHeldBeam, Value: number): void
+{
+	for (const Ent of Beam.Entities)
+	{
+		if (Ent.IsValid() && !Ent.GetEntityName().startsWith(Beam.EndMarkerName))
+		{
+			Ent.FireInput({ input: "SetDataControlPointX", value: Value });
+		}
+	}
+}
+
 export function RemoveHeldBeam(Beam: FHeldBeam): void
 {
 	RemoveEntities(Beam.Entities);

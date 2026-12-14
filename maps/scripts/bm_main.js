@@ -568,6 +568,13 @@ function MoveHeldBeam(Beam, Start, End) {
     DrawDebugLine({ start: Start, end: End, duration: Beam.RefireInterval, color: Beam.FallbackColor });
   }
 }
+function SetHeldBeamData(Beam, Value) {
+  for (const Ent of Beam.Entities) {
+    if (Ent.IsValid() && !Ent.GetEntityName().startsWith(Beam.EndMarkerName)) {
+      Ent.FireInput({ input: "SetDataControlPointX", value: Value });
+    }
+  }
+}
 function RemoveHeldBeam(Beam) {
   RemoveEntities(Beam.Entities);
   for (const Copy of Beam.Copies) {
@@ -2592,7 +2599,7 @@ var DemoSettings = {
   SizeScale: 1.2,
   Model: "agents/models/otakku/homer_simpson/homer_simpson.vmdl",
   PrimaryLauncher: {
-    FireInterval: 0.6,
+    FireInterval: 0.66,
     ClipSize: 6,
     ReloadFirstTime: 1.09,
     ReloadEachTime: 0.67,
@@ -2603,10 +2610,10 @@ var DemoSettings = {
     ReloadFxTemplate: "sticky_reload_template"
   },
   SecondaryLauncher: {
-    FireInterval: 0.6,
+    FireInterval: 0.66,
     ClipSize: 4,
     ReloadFirstTime: 1.24,
-    ReloadEachTime: 0.6,
+    ReloadEachTime: 0.8,
     ChargeTime: 0,
     DeployTime: 0.1,
     FireFxTemplate: "pipe_fire_template",
@@ -3157,8 +3164,8 @@ var RailerSettings = {
   },
   ChargeBeamTemplate: "rail_charge_beam_template",
   ChargeBeamEndName: "rail_charge_beam_end",
-  ChargeBeamRefireStart: 0.25,
-  ChargeBeamRefireFull: 0.04
+  ChargeBeamRadiusStart: 1,
+  ChargeBeamRadiusFull: 8
 };
 var RailerClass = class extends PlayerClass {
   ChargeBeams = /* @__PURE__ */ new Map();
@@ -3184,14 +3191,14 @@ var RailerClass = class extends PlayerClass {
     const Start = Pawn.GetEyePosition();
     const End = TraceHitscanWeapon(Pawn, this.Settings.Railgun, Start, VectorMath.GetForwardVector(GetAimAngles(Pawn))).End;
     const BeamStart = VectorMath.Subtract(Start, BeamStartDrop);
-    const RefireInterval = this.Settings.ChargeBeamRefireStart + (this.Settings.ChargeBeamRefireFull - this.Settings.ChargeBeamRefireStart) * Ammo.ChargeFraction;
-    const Beam = this.ChargeBeams.get(Slot);
+    let Beam = this.ChargeBeams.get(Slot);
     if (Beam) {
-      Beam.RefireInterval = RefireInterval;
       MoveHeldBeam(Beam, BeamStart, End);
     } else {
-      this.ChargeBeams.set(Slot, SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn), RefireInterval));
+      Beam = SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn));
+      this.ChargeBeams.set(Slot, Beam);
     }
+    SetHeldBeamData(Beam, this.Settings.ChargeBeamRadiusStart + (this.Settings.ChargeBeamRadiusFull - this.Settings.ChargeBeamRadiusStart) * Ammo.ChargeFraction);
   }
   OnRoundStart() {
     for (const Slot of [...this.ChargeBeams.keys()]) {
