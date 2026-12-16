@@ -2,7 +2,39 @@
 {
 	_class = "CParticleSystemDefinition"
 	m_nBehaviorVersion = 12
-	m_ConstantColor = [ 255, 40, 40, 255 ]
+	m_flConstantRadius = 4.0
+	m_controlPointConfigurations = 
+	[
+		{
+			m_name = "preview"
+			m_drivers = 
+			[
+				{
+					m_iAttachType = "PATTACH_WORLDORIGIN"
+					m_vecOffset = [ 0.0, 0.0, 32.0 ]
+					m_entityName = "self"
+				},
+				{
+					m_iControlPoint = 1
+					m_iAttachType = "PATTACH_WORLDORIGIN"
+					m_vecOffset = [ 0.0, 256.0, 32.0 ]
+					m_entityName = "self"
+				},
+				{
+					m_iControlPoint = 2
+					m_iAttachType = "PATTACH_WORLDORIGIN"
+					m_vecOffset = [ 8.0, 0.0, 0.0 ]
+					m_entityName = "self"
+				},
+				{
+					m_iControlPoint = 3
+					m_iAttachType = "PATTACH_WORLDORIGIN"
+					m_vecOffset = [ 238.0, 158.0, 153.0 ]
+					m_entityName = "self"
+				},
+			]
+		},
+	]
 	m_Emitters = 
 	[
 		{
@@ -208,12 +240,18 @@
 		{
 			_class = "C_OP_RemapCPtoScalar"
 			m_nCPInput = 2
-			m_nFieldOutput = 3
-			m_nField = 0
-			m_flInputMin = 0.0
 			m_flInputMax = 100.0
-			m_flOutputMin = 0.0
 			m_flOutputMax = 100.0
+		},
+		{
+			_class = "C_OP_RemapCPtoVector"
+			m_nCPInput = 3
+			m_nFieldOutput = 6
+			m_vInputMax = [ 255.0, 255.0, 255.0 ]
+			m_vOutputMax = [ 1.0, 1.0, 1.0 ]
+		},
+		{
+			_class = "C_OP_EndCapDecay"
 		},
 	]
 	m_Renderers = 
@@ -227,12 +265,6 @@
 					m_hTexture = resource:"materials/particle/beam_hotwhite.vtex"
 				},
 			]
-		},
-	]
-	m_controlPointConfigurations = 
-	[
-		{
-			m_name = "preview"
 		},
 	]
 }

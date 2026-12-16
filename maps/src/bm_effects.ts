@@ -38,6 +38,8 @@ const GibFallbackTemplateName: string = "boom_template";
 const GibLifetime: number = 5;
 const GibFlingSpeed: number = 450;
 const RefiredBeamLifetime: number = 0.15;
+const HeldBeamKillDelay: number = 0.1;
+const BeamColorControlPoint: number = 3;
 const BeamParticleSuffix: string = "_fx";
 const BeamFxLingerTime: number = 1;
 
@@ -412,18 +414,35 @@ export function MoveHeldBeam(Beam: FHeldBeam, Start: FVector, End: FVector): voi
 
 export function SetHeldBeamData(Beam: FHeldBeam, Value: number): void
 {
+	FireAtBeamParticles(Beam, "SetDataControlPointX", Value);
+}
+
+export function SetHeldBeamColor(Beam: FHeldBeam, Color: FColor): void
+{
+	FireAtBeamParticles(Beam, "SetControlPoint", `${BeamColorControlPoint}: ${Color.r} ${Color.g} ${Color.b}`);
+}
+
+function FireAtBeamParticles(Beam: FHeldBeam, Input: string, Value: number | string): void
+{
 	for (const Ent of Beam.Entities)
 	{
 		if (Ent.IsValid() && !Ent.GetEntityName().startsWith(Beam.EndMarkerName))
 		{
-			Ent.FireInput({ input: "SetDataControlPointX", value: Value });
+			Ent.FireInput({ input: Input, value: Value });
 		}
 	}
 }
 
 export function RemoveHeldBeam(Beam: FHeldBeam): void
 {
-	RemoveEntities(Beam.Entities);
+	for (const Ent of Beam.Entities)
+	{
+		if (Ent.IsValid())
+		{
+			Ent.FireInput({ input: "DestroyImmediately" });
+			Ent.FireInput({ input: "Kill", delay: HeldBeamKillDelay });
+		}
+	}
 	for (const Copy of Beam.Copies)
 	{
 		RemoveBeamCopy(Copy.Entities);

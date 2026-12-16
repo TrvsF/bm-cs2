@@ -310,6 +310,8 @@ var GibFallbackTemplateName = "boom_template";
 var GibLifetime = 5;
 var GibFlingSpeed = 450;
 var RefiredBeamLifetime = 0.15;
+var HeldBeamKillDelay = 0.1;
+var BeamColorControlPoint = 3;
 var BeamParticleSuffix = "_fx";
 var BeamFxLingerTime = 1;
 var SoundFiles = [
@@ -569,14 +571,25 @@ function MoveHeldBeam(Beam, Start, End) {
   }
 }
 function SetHeldBeamData(Beam, Value) {
+  FireAtBeamParticles(Beam, "SetDataControlPointX", Value);
+}
+function SetHeldBeamColor(Beam, Color) {
+  FireAtBeamParticles(Beam, "SetControlPoint", `${BeamColorControlPoint}: ${Color.r} ${Color.g} ${Color.b}`);
+}
+function FireAtBeamParticles(Beam, Input, Value) {
   for (const Ent of Beam.Entities) {
     if (Ent.IsValid() && !Ent.GetEntityName().startsWith(Beam.EndMarkerName)) {
-      Ent.FireInput({ input: "SetDataControlPointX", value: Value });
+      Ent.FireInput({ input: Input, value: Value });
     }
   }
 }
 function RemoveHeldBeam(Beam) {
-  RemoveEntities(Beam.Entities);
+  for (const Ent of Beam.Entities) {
+    if (Ent.IsValid()) {
+      Ent.FireInput({ input: "DestroyImmediately" });
+      Ent.FireInput({ input: "Kill", delay: HeldBeamKillDelay });
+    }
+  }
   for (const Copy of Beam.Copies) {
     RemoveBeamCopy(Copy.Entities);
   }
@@ -3165,7 +3178,8 @@ var RailerSettings = {
   ChargeBeamTemplate: "rail_charge_beam_template",
   ChargeBeamEndName: "rail_charge_beam_end",
   ChargeBeamRadiusStart: 1,
-  ChargeBeamRadiusFull: 8
+  ChargeBeamRadiusFull: 8,
+  ChargeBeamResidualTime: 1
 };
 var RailerClass = class extends PlayerClass {
   ChargeBeams = /* @__PURE__ */ new Map();
@@ -3180,6 +3194,11 @@ var RailerClass = class extends PlayerClass {
   }
   OnSecondaryFire(Pawn, Slot, Now) {
     FireHitscanWeapon(Pawn, this.Settings.Railgun, Pawn.FindWeapon(this.Settings.Secondary));
+    const Beam = this.ChargeBeams.get(Slot);
+    if (Beam) {
+      this.ChargeBeams.delete(Slot);
+      SetTimer(this.Settings.ChargeBeamResidualTime, () => RemoveHeldBeam(Beam));
+    }
   }
   TickPlayer(Pawn, Slot, Now, DeltaTime) {
     const Ammo = GetLauncherAmmo(Pawn, Slot);
@@ -3196,6 +3215,7 @@ var RailerClass = class extends PlayerClass {
       MoveHeldBeam(Beam, BeamStart, End);
     } else {
       Beam = SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn));
+      SetHeldBeamColor(Beam, GetTeamColor(Pawn));
       this.ChargeBeams.set(Slot, Beam);
     }
     SetHeldBeamData(Beam, this.Settings.ChargeBeamRadiusStart + (this.Settings.ChargeBeamRadiusFull - this.Settings.ChargeBeamRadiusStart) * Ammo.ChargeFraction);

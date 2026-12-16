@@ -1,8 +1,8 @@
 import type { CSPlayerPawn } from "cs_script/point_script";
-import { VectorMath, GetTeamColor, GetHeldWeapon, GetAimAngles, IsWeapon } from "../bm_core";
+import { VectorMath, GetTeamColor, GetHeldWeapon, GetAimAngles, IsWeapon, SetTimer } from "../bm_core";
 import type { FVector } from "../bm_core";
 import type { FDamageCurve } from "../bm_combat";
-import { SpawnHeldBeam, MoveHeldBeam, SetHeldBeamData, RemoveHeldBeam } from "../bm_effects";
+import { SpawnHeldBeam, MoveHeldBeam, SetHeldBeamData, SetHeldBeamColor, RemoveHeldBeam } from "../bm_effects";
 import type { FHeldBeam } from "../bm_effects";
 import { GetLauncherAmmo } from "../bm_launcher";
 import type { FLauncherAmmo } from "../bm_launcher";
@@ -19,6 +19,8 @@ export interface FRailerSettings extends FClassSettings
 	readonly ChargeBeamEndName: string;
 	readonly ChargeBeamRadiusStart: number;
 	readonly ChargeBeamRadiusFull: number;
+	// After a shot the charge beam hangs where it was for this long
+	readonly ChargeBeamResidualTime: number;
 }
 
 // Data ////////////////////////////////////////////////////////////////////////////////////////////
@@ -117,6 +119,7 @@ export const RailerSettings: FRailerSettings =
 	ChargeBeamEndName: "rail_charge_beam_end",
 	ChargeBeamRadiusStart: 1,
 	ChargeBeamRadiusFull: 8,
+	ChargeBeamResidualTime: 1,
 };
 
 // Railer //////////////////////////////////////////////////////////////////////////////////////////
@@ -143,6 +146,12 @@ export class RailerClass extends PlayerClass<FRailerSettings>
 	public override OnSecondaryFire(Pawn: CSPlayerPawn, Slot: number, Now: number): void
 	{
 		FireHitscanWeapon(Pawn, this.Settings.Railgun, Pawn.FindWeapon(this.Settings.Secondary));
+		const Beam: FHeldBeam | undefined = this.ChargeBeams.get(Slot);
+		if (Beam)
+		{
+			this.ChargeBeams.delete(Slot);
+			SetTimer(this.Settings.ChargeBeamResidualTime, (): void => RemoveHeldBeam(Beam));
+		}
 	}
 
 	public override TickPlayer(Pawn: CSPlayerPawn, Slot: number, Now: number, DeltaTime: number): void
@@ -166,6 +175,7 @@ export class RailerClass extends PlayerClass<FRailerSettings>
 		else
 		{
 			Beam = SpawnHeldBeam(this.Settings.ChargeBeamTemplate, this.Settings.ChargeBeamEndName, BeamStart, End, GetTeamColor(Pawn));
+			SetHeldBeamColor(Beam, GetTeamColor(Pawn));
 			this.ChargeBeams.set(Slot, Beam);
 		}
 		SetHeldBeamData(Beam, this.Settings.ChargeBeamRadiusStart + (this.Settings.ChargeBeamRadiusFull - this.Settings.ChargeBeamRadiusStart) * Ammo.ChargeFraction);
